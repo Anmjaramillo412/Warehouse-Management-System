@@ -20,9 +20,9 @@ body {
 ============================================================ */
 
 .header {
-    background: #1f2937;
+    background: #172233;
     color: white;
-    padding: 30px 50px;
+    padding: 24px 50px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -31,13 +31,31 @@ body {
 
     .header h1 {
         margin: 0;
-        font-size: 30px;
+        font-size: 44px;
         text-transform: uppercase;
         letter-spacing: 1px;
     }
 
 
-    .header p {
+    .header-brand {
+    display: flex;
+    align-items: center;
+    gap: 36px;
+}
+
+.header .header-subtitle {
+    font-size: 22px;
+    margin: 6px 0 0;
+    color: #e2e8f0;
+}
+
+.header-logo {
+    height: 150px;
+    width: auto;
+    display: block;
+}
+
+.header p {
         margin: 8px 0 0;
         color: #cbd5e1;
     }
@@ -65,7 +83,7 @@ body {
 
 .dashboard {
     max-width: 1200px;
-    margin: 24px auto;
+    margin: 56px auto 24px;
     padding: 0 25px;
     display: grid;
     /* 3 x 3 matrix for the 9 modules: all visible at once without
@@ -155,7 +173,29 @@ body {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 }
 
-    .exit-message p {
+    .exit-message .exit-logo {
+    display: block;
+    height: 120px;
+    width: auto;
+    margin: 0 auto 20px;
+}
+
+.exit-message h1 {
+    margin: 0;
+    font-size: 34px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #172233;
+}
+
+.exit-message .exit-subtitle {
+    margin: 6px 0 0;
+    font-size: 18px;
+    font-weight: normal;
+    color: #475569;
+}
+
+.exit-message p {
         color: #6b7280;
         font-size: 16px;
         margin-top: 15px;
