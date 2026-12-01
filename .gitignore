@@ -367,3 +367,4 @@ FodyWeavers.xsd
 # never be tracked or overwritten by a git sync (pull/checkout/merge).
 ProjectSemester/data/
 ProjectSemester/web/images/
+Claude outputs/

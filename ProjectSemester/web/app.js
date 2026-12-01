@@ -9673,12 +9673,23 @@ async function exitApplication() {
         // finishes, which surfaces here as a failed fetch.
     }
 
+    const exitLogo = document.getElementById("logo-light");
+    const exitLogoHtml = exitLogo
+        ? `<img class="exit-logo" alt="4Tex" src="${exitLogo.src}">`
+        : "";
+
     document.body.innerHTML = `
         <div class="exit-message">
 
+            ${exitLogoHtml}
+
             <h1>
-                Warehouse Management System
+                WMS-Tex
             </h1>
+
+            <h2 class="exit-subtitle">
+                Warehouse Management System of 4Tex GmbH
+            </h2>
 
             <p>
                 Data saved. The server has been shut down - you can
