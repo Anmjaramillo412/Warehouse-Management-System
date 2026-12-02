@@ -1058,6 +1058,68 @@ bool ProcurementManager::closeOrder(
 
 
 // ================================================================
+// REOPEN ORDER (Admin: undo "Close Order" or "Cancel" on the lines)
+// ================================================================
+
+bool ProcurementManager::reopenOrder(
+    const string& id)
+{
+    bool reopenedAny = false;
+
+    for (const auto& order : orders)
+    {
+        if (order->getID() != id)
+        {
+            continue;
+        }
+
+        // A cancelled line (never confirmed) simply becomes an open
+        // order again. Like the cancellation itself, this is not
+        // written to the movement history.
+        if (order->isCancelled())
+        {
+            order->setCancelled(false);
+
+            reopenedAny = true;
+
+            continue;
+        }
+
+        if (!order->isClosed())
+        {
+            continue;
+        }
+
+        if (movementLogger != nullptr)
+        {
+            movementLogger->log(
+                "PROCUREMENT ORDER REOPENED",
+                "ID: " + id +
+                " | " + describeLineForHistory(*order) +
+                " | Received: " +
+                formatQty(order->getTotalReceivedQuantity()) +
+                " / " + formatQty(order->getTargetQuantity()) +
+                " | Pending again: " +
+                formatQty(order->getPendingQuantity()));
+        }
+
+        order->setClosed(false);
+
+        reopenedAny = true;
+    }
+
+    if (!reopenedAny)
+    {
+        return false;
+    }
+
+    save();
+
+    return true;
+}
+
+
+// ================================================================
 // CANCEL ORDER (mark every still-unconfirmed line as cancelled)
 // ================================================================
 

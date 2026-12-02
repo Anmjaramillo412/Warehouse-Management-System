@@ -210,6 +210,14 @@ public:
     bool closeOrder(
         const string& id);
 
+    // Admin: reactivates a closed ("Closed (Incomplete)") or cancelled
+    // order. Every closed line counts as pending again for what the
+    // supplier never delivered (back to Confirmed Orders); a cancelled
+    // line becomes an open order again (Open Orders).
+    // Returns false if the order has no closed or cancelled line.
+    bool reopenOrder(
+        const string& id);
+
     // Cancels every material line of this order that has not yet been
     // confirmed by the supplier (still status "Ordered"). Used from
     // Open Orders when an order will never be confirmed. Moves the
