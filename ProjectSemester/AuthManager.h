@@ -703,6 +703,7 @@ public:
             path == "/api/data/load" ||
             path == "/api/data/reset-numbering" ||
             path == "/api/procurement/correct-receipts" ||
+            path == "/api/procurement/reopen" ||
             (!isRead && path == "/api/data/config") ||
             (!isRead && path == "/api/data/logging") ||
             (!isRead && startsWith(path, "/api/settings/"));

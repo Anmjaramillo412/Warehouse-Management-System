@@ -2590,3 +2590,52 @@ tr.supplier-collapsed { display: none !important; }
     color: #b45309;
     margin: 14px 0 4px;
 }
+
+
+/* Create/Modify Material: supplier rows - wide supplier name, narrow
+   part number, compact Primary and Remove */
+.bom-row.supplier-line {
+    gap: 6px;
+}
+
+.bom-row.supplier-line .combobox {
+    flex: 1 1 0;
+    min-width: 120px;
+}
+
+.bom-row.supplier-line input[id$="-pn"] {
+    flex: none;
+    width: 96px;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.bom-row.supplier-line .supplier-primary {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0 !important;
+    font-size: 12px;
+    font-weight: normal;
+    white-space: nowrap;
+    flex: none;
+}
+
+.bom-row.supplier-line > button {
+    padding: 6px 8px;
+    font-size: 12px;
+}
+
+
+/* Procurement > New Order: wide material name, narrow quantity */
+.bom-row input.neworder-quantity {
+    flex: none;
+    width: 100px;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.bom-row .procurement-supplier-select.neworder-supplier {
+    flex: 0 1 170px;
+    min-width: 0;
+}

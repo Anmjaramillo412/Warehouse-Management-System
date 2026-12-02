@@ -8341,6 +8341,69 @@ void WebServer::run()
             });
 
 
+    // ============================================================
+    // PROCUREMENT - REOPEN A CLOSED ORDER (Admin only, see AuthManager)
+    // ============================================================
+
+    CROW_ROUTE(app, "/api/procurement/reopen")
+        .methods(crow::HTTPMethod::POST)
+        ([warehouseSystem](const crow::request& req)
+            {
+                try
+                {
+                    auto body =
+                        crow::json::load(req.body);
+
+                    if (!body)
+                    {
+                        return crow::response(
+                            400,
+                            "Invalid JSON data.");
+                    }
+
+                    string id =
+                        body["id"].s();
+
+                    if (id.empty())
+                    {
+                        return crow::response(
+                            400,
+                            "Procurement Order ID is required.");
+                    }
+
+                    ProcurementManager& procurementManager =
+                        warehouseSystem->getProcurementManager();
+
+                    if (procurementManager.findOrder(id) == nullptr)
+                    {
+                        return crow::response(
+                            404,
+                            "Procurement Order not found.");
+                    }
+
+                    if (!procurementManager.reopenOrder(id))
+                    {
+                        return crow::response(
+                            409,
+                            "This order has no closed or cancelled lines to reactivate.");
+                    }
+
+                    crow::json::wvalue response;
+                    response["success"] = true;
+                    response["message"] =
+                        "Order reactivated.";
+
+                    return crow::response(response);
+                }
+                catch (const exception& e)
+                {
+                    return crow::response(
+                        500,
+                        string("Error: ") + e.what());
+                }
+            });
+
+
 // ============================================================
 // PROCUREMENT - CANCEL ORDER
 // ============================================================

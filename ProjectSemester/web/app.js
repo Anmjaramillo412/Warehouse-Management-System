@@ -2573,18 +2573,19 @@ function additionalSupplierRowHtml(
         `${formPrefix}-addsup-${rowIndex}`;
 
     return `
-        <div class="bom-row" id="${rowPrefix}-row">
+        <div class="bom-row supplier-line" id="${rowPrefix}-row">
 
             ${supplierComboboxHtml(rowPrefix, "Search supplier by name...")}
 
             <input
                 type="text"
                 id="${rowPrefix}-pn"
-                placeholder="Supplier Part Number"
+                placeholder="Part Number"
+                title="Supplier Part Number"
                 value="${escapeHtml(partNumber || "")}"
             >
 
-            <label class="checkbox-label" style="margin: 8px 0 !important;" title="Main supplier of this Material">
+            <label class="checkbox-label supplier-primary" title="Main supplier of this Material">
 
                 <input
                     type="radio"
@@ -13376,12 +13377,20 @@ function renderProcurementCard(group, cardMode = "open") {
     const isAdminUser =
         currentUser && currentUser.role === "admin";
 
+    // Archived orders: Admin only - to correct booked receipts and/or
+    // to reactivate a closed order.
+    const canReopenOrder =
+        cardMode === "archived" && isAdminUser &&
+        (combinedStatus === "Closed (Incomplete)" ||
+         combinedStatus === "Cancelled");
+
     const canEditOrder =
         cardMode === "confirmed"
             ? true
             : (cardMode === "archived" && isAdminUser &&
-               lines.some(line =>
-                   line.receipts && line.receipts.length > 0));
+               (canReopenOrder ||
+                lines.some(line =>
+                   line.receipts && line.receipts.length > 0)));
 
     const editBarHtml = canEditOrder ? `
 
@@ -13413,6 +13422,16 @@ function renderProcurementCard(group, cardMode = "open") {
                 Cancel
 
             </button>
+
+            ${canReopenOrder ? `
+            <button
+                type="button"
+                class="order-edit-btn order-edit-only"
+                onclick="reopenOrderGroup('${id}')">
+
+                Reactivate order
+
+            </button>` : ""}
 
         </div>
     ` : "";
@@ -14008,8 +14027,8 @@ async function closeOrderGroup(id) {
             `Close Procurement Order ${id}? Whatever has already ` +
             "been received stays in inventory, but the rest will no " +
             "longer count as pending and this order will move to " +
-            "Archived Orders as \"Closed (Incomplete)\". This cannot " +
-            "be undone."
+            "Archived Orders as \"Closed (Incomplete)\". Only an Admin " +
+            "can reactivate it afterwards."
         );
 
     if (!confirmed) {
@@ -14047,6 +14066,59 @@ async function closeOrderGroup(id) {
         }
 
         await displayProcurementOrders();
+    }
+    catch (error) {
+
+        console.error(error);
+
+        if (message) {
+            message.textContent =
+                "Could not connect to the server.";
+        }
+    }
+}
+
+// Admin only: gives a closed order its pending quantities back and
+// moves it out of Archived Orders again.
+async function reopenOrderGroup(id) {
+
+    const message =
+        document.getElementById(`${id}-message`);
+
+    const confirmed =
+        await showConfirmDialog(
+            `Reactivate Procurement Order ${id}? A closed order goes ` +
+            "back to Confirmed Orders (what was never delivered counts " +
+            "as pending again); a cancelled order goes back to Open Orders."
+        );
+
+    if (!confirmed) {
+        return;
+    }
+
+    try {
+
+        const response =
+            await fetch(
+                "/api/procurement/reopen",
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ id: id })
+                }
+            );
+
+        if (!response.ok) {
+
+            if (message) {
+                message.textContent =
+                    "Error: " + await response.text();
+            }
+
+            return;
+        }
+
+        await displayArchivedOrders();
     }
     catch (error) {
 
