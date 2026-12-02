@@ -12,6 +12,9 @@
 #include <string>
 #include <ctime>
 #include <algorithm>
+#include <map>
+#include <set>
+#include <cmath>
 #include <thread>
 #include <chrono>
 
@@ -2179,6 +2182,61 @@ void WebServer::run()
 
 
                     // ------------------------------------------------
+                    // Check if material is part of a product BoM
+                    // ------------------------------------------------
+
+                    {
+                        vector<string> usedBy;
+
+                        for (const auto& product :
+                            warehouseSystem->getProductManager().getProducts())
+                        {
+                            if (!product)
+                            {
+                                continue;
+                            }
+
+                            for (const BOMItem& item : product->getBOM())
+                            {
+                                if (item.materialID == id)
+                                {
+                                    usedBy.push_back(product->getID());
+
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (!usedBy.empty())
+                        {
+                            string list;
+
+                            for (size_t k = 0; k < usedBy.size() && k < 5; k++)
+                            {
+                                if (k > 0)
+                                {
+                                    list += ", ";
+                                }
+
+                                list += usedBy[k];
+                            }
+
+                            if (usedBy.size() > 5)
+                            {
+                                list += " and " +
+                                    to_string(usedBy.size() - 5) +
+                                    " more";
+                            }
+
+                            return crow::response(
+                                409,
+                                "Material cannot be deleted because it is part of the BoM of: " +
+                                list + ". Remove it from the BoM first.");
+                        }
+                    }
+
+
+                    // ------------------------------------------------
                     // Delete material
                     // ------------------------------------------------
 
@@ -4001,109 +4059,158 @@ void WebServer::run()
     CROW_ROUTE(app, "/api/inventory/check")
         ([warehouseSystem]()
             {
-                crow::json::wvalue response;
+                // Each finding has a category (shown as a group title in
+                // the UI) and a message. "errors" make the check fail,
+                // "warnings" are worth a look but are not necessarily wrong
+                // (for example stock that was loaded without history).
+                struct CheckItem
+                {
+                    string category;
+                    string message;
+                };
 
-                crow::json::wvalue::list problems;
-
+                vector<CheckItem> errors;
+                vector<CheckItem> warnings;
 
                 WarehouseManager& warehouseManager =
                     warehouseSystem->getWarehouseManager();
 
+                MaterialManager& materialManager =
+                    warehouseSystem->getMaterialManager();
+
+                ProductManager& productManager =
+                    warehouseSystem->getProductManager();
 
                 vector<Warehouse*>& warehouses =
                     warehouseManager.getWarehouses();
 
-
                 int entriesChecked = 0;
+                int productsChecked = 0;
 
-                bool valid = true;
+                set<int> seenWarehouseIDs;
+
+                // Current stock: "warehouseID|materialID" -> quantity
+                map<string, double> stock;
 
 
                 // ------------------------------------------------
-                // Check every warehouse
+                // 1. Stock entries of every warehouse
                 // ------------------------------------------------
 
                 for (const Warehouse* warehouse : warehouses)
                 {
                     if (warehouse == nullptr)
                     {
-                        valid = false;
-
-                        problems.push_back(
-                            "Null warehouse pointer found.");
+                        errors.push_back({
+                            "Warehouses",
+                            "A warehouse record is empty (null pointer)." });
 
                         continue;
                     }
 
+                    const int whID = warehouse->getID();
 
-                    // --------------------------------------------
-                    // Check inventory nodes
-                    // --------------------------------------------
+                    if (!seenWarehouseIDs.insert(whID).second)
+                    {
+                        errors.push_back({
+                            "Warehouses",
+                            "Warehouse ID " + to_string(whID) +
+                            " is defined more than once." });
+                    }
 
-                    WarehouseNode* node =
-                        warehouse->getHead();
+                    set<string> seenMaterials;
 
+                    WarehouseNode* node = warehouse->getHead();
 
                     while (node != nullptr)
                     {
                         entriesChecked++;
 
-
-                        // ----------------------------------------
-                        // Check Material pointer
-                        // ----------------------------------------
-
                         if (node->material == nullptr)
                         {
-                            valid = false;
-
-                            problems.push_back(
-                                "Warehouse " +
-                                to_string(
-                                    warehouse->getID()) +
-                                " contains an invalid material pointer.");
+                            errors.push_back({
+                                "Stock entries",
+                                "Warehouse " + to_string(whID) +
+                                " contains a stock entry without material." });
 
                             node = node->next;
 
                             continue;
                         }
 
+                        const string matID =
+                            node->material->getID();
 
-                        // ----------------------------------------
-                        // Check quantity
-                        // ----------------------------------------
+                        const string where =
+                            "Warehouse " + to_string(whID) +
+                            ", material " + matID;
 
-                        if (node->quantity <= 0)
+                        // Quantity
+                        if (!(node->quantity > 0.0))
                         {
-                            valid = false;
-
-                            problems.push_back(
-                                "Warehouse " +
-                                to_string(
-                                    warehouse->getID()) +
-                                " contains material " +
-                                node->material->getID() +
-                                " with invalid quantity.");
+                            errors.push_back({
+                                "Quantities",
+                                where + ": quantity is " +
+                                formatQty(node->quantity) +
+                                " (must be greater than 0)." });
+                        }
+                        else if (!hasValidQtyDecimals(node->quantity))
+                        {
+                            errors.push_back({
+                                "Quantities",
+                                where + ": quantity has more than " +
+                                to_string(QTY_DECIMALS) +
+                                " decimals." });
                         }
 
-
-                        // ----------------------------------------
-                        // Check Material ID
-                        // ----------------------------------------
-
-                        if (!Material::isValidID(
-                            node->material->getID()))
+                        // ID format
+                        if (!Material::isValidID(matID))
                         {
-                            valid = false;
-
-                            problems.push_back(
-                                "Warehouse " +
-                                to_string(
-                                    warehouse->getID()) +
-                                " contains material with invalid ID: " +
-                                node->material->getID());
+                            errors.push_back({
+                                "Material IDs",
+                                where + ": invalid material ID format." });
                         }
 
+                        // Same material twice in one warehouse
+                        if (!seenMaterials.insert(matID).second)
+                        {
+                            errors.push_back({
+                                "Duplicate entries",
+                                where + ": listed more than once in this "
+                                "warehouse (the stock is split in two lines)." });
+                        }
+
+                        // Material master data
+                        Material* registered =
+                            materialManager.findMaterial(matID);
+
+                        if (registered == nullptr)
+                        {
+                            errors.push_back({
+                                "Missing materials",
+                                where + ": the material no longer exists "
+                                "in the Material Manager." });
+                        }
+                        else if (registered != node->material)
+                        {
+                            errors.push_back({
+                                "Missing materials",
+                                where + ": the stock line points to an "
+                                "outdated copy of the material (reload "
+                                "the data)." });
+                        }
+                        else if (!registered->isActive())
+                        {
+                            warnings.push_back({
+                                "Archived materials with stock",
+                                where + ": the material is archived but "
+                                "still has " +
+                                formatQty(node->quantity) +
+                                " in stock." });
+                        }
+
+                        stock[to_string(whID) + "|" + matID] +=
+                            node->quantity;
 
                         node = node->next;
                     }
@@ -4111,22 +4218,242 @@ void WebServer::run()
 
 
                 // ------------------------------------------------
-                // Response
+                // 2. Products: main warehouse and BoM materials
                 // ------------------------------------------------
 
-                response["valid"] =
-                    valid;
+                for (const auto& product : productManager.getProducts())
+                {
+                    if (!product)
+                    {
+                        continue;
+                    }
 
+                    productsChecked++;
+
+                    if (warehouseManager.findWarehouse(
+                        product->getMainWarehouseID()) == nullptr)
+                    {
+                        errors.push_back({
+                            "Products",
+                            "Product " + product->getID() +
+                            ": main warehouse " +
+                            to_string(product->getMainWarehouseID()) +
+                            " does not exist." });
+                    }
+
+                    for (const BOMItem& item : product->getBOM())
+                    {
+                        if (materialManager.findMaterial(
+                            item.materialID) == nullptr)
+                        {
+                            errors.push_back({
+                                "Products",
+                                "Product " + product->getID() +
+                                ": BoM material " + item.materialID +
+                                " does not exist in the Material Manager." });
+                        }
+                    }
+                }
+
+
+                // ------------------------------------------------
+                // 3. Stock against the movement history
+                // ------------------------------------------------
+                // Every stock movement is logged with the balance it left
+                // in the warehouse. The last balance of each warehouse /
+                // material must therefore equal the current stock, and
+                // each balance must follow from the previous one.
+
+                vector<LedgerRow> rows =
+                    warehouseSystem->getMovementLogger().readAll();
+
+                map<string, double> lastBalance;
+                set<string> brokenChains;
+                int ledgerRows = 0;
+
+                for (const LedgerRow& row : rows)
+                {
+                    if (row.materialID.empty() ||
+                        row.warehouse.empty() ||
+                        row.balance.empty())
+                    {
+                        continue;
+                    }
+
+                    int whID = 0;
+
+                    try
+                    {
+                        whID = stoi(row.warehouse);
+                    }
+                    catch (...)
+                    {
+                        continue;
+                    }
+
+                    // Warehouse deleted since: its history is not compared
+                    if (seenWarehouseIDs.count(whID) == 0)
+                    {
+                        continue;
+                    }
+
+                    const string key =
+                        to_string(whID) + "|" + row.materialID;
+
+                    const double balance = parseQty(row.balance);
+                    const double qtyIn = parseQty(row.qtyIn);
+                    const double qtyOut = parseQty(row.qtyOut);
+
+                    auto previous = lastBalance.find(key);
+
+                    if (previous != lastBalance.end() &&
+                        brokenChains.count(key) == 0 &&
+                        fabs(roundQty(previous->second + qtyIn - qtyOut) -
+                            balance) > 0.0005)
+                    {
+                        brokenChains.insert(key);
+
+                        warnings.push_back({
+                            "Gaps in the movement history",
+                            "Warehouse " + to_string(whID) +
+                            ", material " + row.materialID +
+                            ": after \"" + row.type + "\" (" +
+                            row.timestamp + ") the balance is " +
+                            formatQty(balance) +
+                            ", but the previous balance was " +
+                            formatQty(previous->second) +
+                            " with In " + formatQty(qtyIn) +
+                            " / Out " + formatQty(qtyOut) +
+                            ". A movement may be missing." });
+                    }
+
+                    lastBalance[key] = balance;
+                    ledgerRows++;
+                }
+
+                int compared = 0;
+                int withoutHistory = 0;
+
+                if (ledgerRows > 0)
+                {
+                    for (const auto& entry : stock)
+                    {
+                        auto last = lastBalance.find(entry.first);
+
+                        const size_t bar = entry.first.find('|');
+
+                        const string label =
+                            "Warehouse " + entry.first.substr(0, bar) +
+                            ", material " + entry.first.substr(bar + 1);
+
+                        if (last == lastBalance.end())
+                        {
+                            withoutHistory++;
+
+                            continue;
+                        }
+
+                        compared++;
+
+                        if (fabs(roundQty(entry.second) -
+                            roundQty(last->second)) > 0.0005)
+                        {
+                            warnings.push_back({
+                                "Stock differs from the movement history",
+                                label + ": stock is " +
+                                formatQty(entry.second) +
+                                " but the last movement ends with " +
+                                formatQty(last->second) + "." });
+                        }
+                    }
+
+                    // History says there is stock, the warehouse has none
+                    for (const auto& entry : lastBalance)
+                    {
+                        if (stock.count(entry.first) == 0 &&
+                            roundQty(entry.second) > 0.0)
+                        {
+                            const size_t bar = entry.first.find('|');
+
+                            warnings.push_back({
+                                "Stock differs from the movement history",
+                                "Warehouse " + entry.first.substr(0, bar) +
+                                ", material " + entry.first.substr(bar + 1) +
+                                ": the history ends with " +
+                                formatQty(entry.second) +
+                                " but the warehouse has no stock line." });
+                        }
+                    }
+
+                    if (withoutHistory > 0)
+                    {
+                        warnings.push_back({
+                            "No movement history",
+                            to_string(withoutHistory) +
+                            " stock lines have no movement record "
+                            "(for example stock loaded from the saved "
+                            "data, or recorded before the history was "
+                            "reset). They could not be compared." });
+                    }
+                }
+                else if (!stock.empty())
+                {
+                    warnings.push_back({
+                        "No movement history",
+                        "The movement history has no stock records, so the "
+                        "stock could not be compared with it." });
+                }
+
+
+                // ------------------------------------------------
+                // Response (at most 25 lines shown per category)
+                // ------------------------------------------------
+
+                auto toList = [](const vector<CheckItem>& items)
+                    {
+                        crow::json::wvalue::list list;
+
+                        map<string, int> shown;
+                        map<string, int> total;
+
+                        for (const CheckItem& item : items)
+                        {
+                            total[item.category]++;
+                        }
+
+                        for (const CheckItem& item : items)
+                        {
+                            if (shown[item.category] >= 25)
+                            {
+                                continue;
+                            }
+
+                            shown[item.category]++;
+
+                            crow::json::wvalue entry;
+                            entry["category"] = item.category;
+                            entry["message"] = item.message;
+                            entry["total"] = total[item.category];
+                            list.push_back(std::move(entry));
+                        }
+
+                        return list;
+                    };
+
+                crow::json::wvalue response;
+
+                response["valid"] = errors.empty();
                 response["warehousesChecked"] =
-                    static_cast<int>(
-                        warehouses.size());
-
-                response["entriesChecked"] =
-                    entriesChecked;
-
-                response["problems"] =
-                    std::move(problems);
-
+                    static_cast<int>(warehouses.size());
+                response["entriesChecked"] = entriesChecked;
+                response["productsChecked"] = productsChecked;
+                response["historyCompared"] = compared;
+                response["errorCount"] =
+                    static_cast<int>(errors.size());
+                response["warningCount"] =
+                    static_cast<int>(warnings.size());
+                response["problems"] = toList(errors);
+                response["warnings"] = toList(warnings);
 
                 return response;
             });
