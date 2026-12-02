@@ -7280,6 +7280,8 @@ async function displayInventory() {
 
         content.innerHTML = html;
 
+        enableColumnFilters(content, { skip: /^photo/i });
+
     }
     catch (error) {
 
@@ -7450,87 +7452,139 @@ async function inventoryCheck() {
 
 
         // ----------------------------------------------------
-        // Inventory OK
+        // Result: errors fail the check, warnings are only notes
         // ----------------------------------------------------
 
-        if (data.valid) {
+        const errors = data.problems || [];
+        const warnings = data.warnings || [];
 
-            content.innerHTML = `
+        const groupHtml = (items, cssClass) => {
 
-                <div class="search-result">
+            const groups = {};
 
-                    <h3>
-                        ✓ Inventory Check Passed
-                    </h3>
+            for (const item of items) {
 
-                    <p>
-                        No inconsistencies were found.
-                    </p>
+                if (!groups[item.category]) {
+                    groups[item.category] = {
+                        total: item.total,
+                        messages: []
+                    };
+                }
 
-                    <p>
-                        Warehouses checked:
-                        <strong>
-                            ${data.warehousesChecked}
-                        </strong>
-                    </p>
+                groups[item.category].messages.push(item.message);
+            }
 
-                    <p>
-                        Inventory entries checked:
-                        <strong>
-                            ${data.entriesChecked}
-                        </strong>
-                    </p>
+            let out = "";
 
-                </div>
+            for (const [category, group] of Object.entries(groups)) {
 
-            `;
+                out += `
+                    <h4 class="${cssClass}">
+                        ${escapeHtml(category)}
+                        (${group.total})
+                    </h4>
 
-            return;
+                    <ul>
+                `;
+
+                for (const message of group.messages) {
+                    out += `<li>${escapeHtml(message)}</li>`;
+                }
+
+                if (group.total > group.messages.length) {
+                    out += `
+                        <li>
+                            ... and
+                            ${group.total - group.messages.length}
+                            more.
+                        </li>
+                    `;
+                }
+
+                out += `</ul>`;
+            }
+
+            return out;
+        };
+
+        let title;
+
+        if (!data.valid) {
+            title = "✗ Inventory Check Failed";
         }
-
-
-        // ----------------------------------------------------
-        // Problems found
-        // ----------------------------------------------------
+        else if (warnings.length > 0) {
+            title = "✓ Inventory Check Passed (with notes)";
+        }
+        else {
+            title = "✓ Inventory Check Passed";
+        }
 
         let html = `
 
             <div class="search-result">
 
                 <h3>
-                    Inventory Check
+                    ${title}
                 </h3>
 
                 <p>
-                    The following inconsistencies were found:
+                    Warehouses checked:
+                    <strong>${data.warehousesChecked}</strong>
+                    &nbsp;|&nbsp;
+                    Stock lines checked:
+                    <strong>${data.entriesChecked}</strong>
+                    &nbsp;|&nbsp;
+                    Products checked:
+                    <strong>${data.productsChecked}</strong>
+                    &nbsp;|&nbsp;
+                    Compared with movement history:
+                    <strong>${data.historyCompared}</strong>
                 </p>
 
-                <ul>
+                <p class="check-scope">
+                    The check looks for: quantities of 0 or below,
+                    wrong material IDs, materials that no longer exist,
+                    materials listed twice in one warehouse, products
+                    with a missing warehouse or BoM material, and stock
+                    that does not match the movement history.
+                </p>
         `;
 
-
-        for (
-            const problem of data.problems
-        ) {
+        if (errors.length > 0) {
 
             html += `
+                <p>
+                    <strong>
+                        ${data.errorCount} inconsistencies found:
+                    </strong>
+                </p>
+                ${groupHtml(errors, "check-error")}
+            `;
+        }
+        else {
 
-                <li>
-                    ${escapeHtml(problem)}
-                </li>
-
+            html += `
+                <p>
+                    No inconsistencies were found.
+                </p>
             `;
         }
 
+        if (warnings.length > 0) {
+
+            html += `
+                <p>
+                    <strong>
+                        ${data.warningCount} notes to review:
+                    </strong>
+                </p>
+                ${groupHtml(warnings, "check-warning")}
+            `;
+        }
 
         html += `
-
-                </ul>
-
             </div>
-
         `;
-
 
         content.innerHTML = html;
 

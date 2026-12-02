@@ -2573,3 +2573,20 @@ tr.supplier-collapsed { display: none !important; }
 .back-pill:hover {
     background: #d1d5db;
 }
+
+
+/* Inventory Check result groups */
+.check-scope {
+    color: #6b7280;
+    font-size: 13px;
+}
+
+.check-error {
+    color: #b91c1c;
+    margin: 14px 0 4px;
+}
+
+.check-warning {
+    color: #b45309;
+    margin: 14px 0 4px;
+}
