@@ -2639,3 +2639,49 @@ tr.supplier-collapsed { display: none !important; }
     flex: 0 1 170px;
     min-width: 0;
 }
+
+.view-switch {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin: 0 0 14px 0;
+}
+
+.view-switch-label {
+    font-size: 13px;
+    color: #6b7280;
+    margin-right: 8px;
+}
+
+.view-switch-button {
+    padding: 6px 14px;
+    font-size: 13px;
+    border: 1px solid #bfdbfe;
+    background: #eff6ff;
+    color: #1e40af;
+    cursor: pointer;
+}
+
+.view-switch-button:hover {
+    background: #dbeafe;
+}
+
+.view-switch-button:first-of-type {
+    border-radius: 6px 0 0 6px;
+}
+
+.view-switch-button:last-of-type {
+    border-radius: 0 6px 6px 0;
+    border-left: none;
+}
+
+.view-switch-button.active {
+    background: #bfdbfe;
+    color: #1e3a8a;
+    border-color: #93c5fd;
+    font-weight: 600;
+}
+
+.procurement-summary-supplier {
+    font-weight: 600;
+}

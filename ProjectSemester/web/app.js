@@ -8639,8 +8639,16 @@ async function showDisplayProducts() {
                 `;
 
 
+                // Always listed in ascending Material ID order (a
+                // material added to the end of the BoM lands in its
+                // proper place); column filters can re-sort afterwards
+                const sortedBom = [...product.bom].sort((x, y) =>
+                    String(x.materialID).localeCompare(
+                        String(y.materialID), undefined,
+                        { numeric: true, sensitivity: "base" }));
+
                 for (
-                    const item of product.bom
+                    const item of sortedBom
                 ) {
 
                     // Internal Supplier materials are self-
@@ -12493,6 +12501,17 @@ async function showArchivedOrders() {
     await displayArchivedOrders();
 }
 
+// Archived orders: "supplier" = grouped under supplier headings,
+// "chronological" = one list, newest first, supplier next to the number
+let archivedOrdersView = "supplier";
+
+function setArchivedOrdersView(view) {
+
+    archivedOrdersView = view;
+
+    displayArchivedOrders();
+}
+
 async function displayArchivedOrders() {
 
     const content =
@@ -12538,7 +12557,44 @@ async function displayArchivedOrders() {
             return;
         }
 
+        const chronological = archivedOrdersView === "chronological";
+
+        let listHtml;
+
+        if (chronological) {
+
+            const sorted = groupProcurementLines(lines).sort((a, b) => {
+
+                const dateA = a.lines.map(l => l.orderDate || "").sort().pop() || "";
+                const dateB = b.lines.map(l => l.orderDate || "").sort().pop() || "";
+
+                if (dateA !== dateB) {
+                    return dateB.localeCompare(dateA);
+                }
+
+                return b.id.localeCompare(a.id);
+            });
+
+            listHtml = `<div class="procurement-list">` +
+                sorted.map(group =>
+                    renderProcurementCard(group, "archived", true)).join("") +
+                `</div>`;
+        }
+        else {
+
+            listHtml = renderProcurementGroupedList(
+                groupProcurementLines(lines),
+                "archived");
+        }
+
         content.innerHTML = `
+            <div class="view-switch">
+                <span class="view-switch-label">View:</span>
+                <button class="view-switch-button ${chronological ? "" : "active"}"
+                    onclick="setArchivedOrdersView('supplier')">By supplier</button>
+                <button class="view-switch-button ${chronological ? "active" : ""}"
+                    onclick="setArchivedOrdersView('chronological')">Chronological</button>
+            </div>
             <div class="inventory-search-row">
                 <input type="text" class="product-cost-search"
                     placeholder="Search orders (PRC number, material, supplier...)"
@@ -12553,9 +12609,7 @@ async function displayArchivedOrders() {
                     Expand all
                 </button>
             </div>
-            ${renderProcurementGroupedList(
-                groupProcurementLines(lines),
-                "archived")}
+            ${listHtml}
         `;
     }
     catch (error) {
@@ -12857,7 +12911,7 @@ function renderProcurementDocumentRows(
 // PROCUREMENT ORDERS - CARD MARKUP (one order, 1+ material lines)
 // ============================================================
 
-function renderProcurementCard(group, cardMode = "open") {
+function renderProcurementCard(group, cardMode = "open", supplierInHeader = false) {
 
     const id = group.id;
     const lines = group.lines;
@@ -13490,9 +13544,9 @@ function renderProcurementCard(group, cardMode = "open") {
                     ${escapeHtml(id)}
                 </span>
 
-                <span class="procurement-summary-material">
-                    ${materialsLabelHtml}
-                </span>
+                ${supplierInHeader
+                    ? `<span class="procurement-summary-material procurement-summary-supplier">${escapeHtml(lines[0].supplierName || "No Supplier")}</span>`
+                    : `<span class="procurement-summary-material">${materialsLabelHtml}</span>`}
 
                 <span class="procurement-summary-qty"
                     title="${totalExpected !== totalOrdered ? "Ordered " + totalOrdered + ", confirmed " + totalExpected : ""}">
