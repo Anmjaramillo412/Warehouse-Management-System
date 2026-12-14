@@ -12512,6 +12512,24 @@ function setArchivedOrdersView(view) {
     displayArchivedOrders();
 }
 
+// Latest material receipt date of an order group ("" = nothing received)
+function lastReceiptDate(group) {
+
+    let latest = "";
+
+    for (const line of group.lines) {
+
+        for (const receipt of (line.receipts || [])) {
+
+            if ((receipt.receiptDate || "") > latest) {
+                latest = receipt.receiptDate;
+            }
+        }
+    }
+
+    return latest;
+}
+
 async function displayArchivedOrders() {
 
     const content =
@@ -12563,16 +12581,19 @@ async function displayArchivedOrders() {
 
         if (chronological) {
 
+            // Newest first by the date the material was received (the
+            // latest receipt of the order); orders with no receipt
+            // (e.g. cancelled) come last, then by PRC number
             const sorted = groupProcurementLines(lines).sort((a, b) => {
 
-                const dateA = a.lines.map(l => l.orderDate || "").sort().pop() || "";
-                const dateB = b.lines.map(l => l.orderDate || "").sort().pop() || "";
+                const dateA = lastReceiptDate(a);
+                const dateB = lastReceiptDate(b);
 
                 if (dateA !== dateB) {
                     return dateB.localeCompare(dateA);
                 }
 
-                return b.id.localeCompare(a.id);
+                return b.id.localeCompare(a.id, undefined, { numeric: true });
             });
 
             listHtml = `<div class="procurement-list">` +
@@ -13545,7 +13566,8 @@ function renderProcurementCard(group, cardMode = "open", supplierInHeader = fals
                 </span>
 
                 ${supplierInHeader
-                    ? `<span class="procurement-summary-material procurement-summary-supplier">${escapeHtml(lines[0].supplierName || "No Supplier")}</span>`
+                    ? `<span class="procurement-summary-material procurement-summary-supplier">${escapeHtml(lines[0].supplierName || "No Supplier")}</span>
+                       <span class="procurement-summary-eta" title="Last material receipt">${lastReceiptDate(group) ? "Received " + escapeHtml(lastReceiptDate(group)) : "Not received"}</span>`
                     : `<span class="procurement-summary-material">${materialsLabelHtml}</span>`}
 
                 <span class="procurement-summary-qty"
@@ -15054,6 +15076,20 @@ function renderPurchasePendingForm(pending) {
                 placeholder="e.g. Supplier invoice number"
             >
 
+            <label>
+                Invoice file (PDF or photo, optional)
+            </label>
+
+            <input
+                type="file"
+                id="purchpending-file"
+                accept="application/pdf,image/jpeg,image/png"
+            >
+
+            <small>
+                The file stays on the invoice for viewing.
+            </small>
+
         </div>
 
         <h2>
@@ -15098,6 +15134,11 @@ function renderPurchasePendingForm(pending) {
         <div id="purchpending-message">
         </div>
     `;
+
+    // Column filters (click a column title) to show the deliveries
+    // in the order / selection the user wants; the price and
+    // quotation columns hold inputs, so they get no filter
+    enableColumnFilters(content, { skip: /^(unit cost|quotation)/i });
 }
 
 // Red marking + warning when an amount is negative (a discount)
@@ -15401,7 +15442,36 @@ async function submitPurchaseInvoice() {
             return;
         }
 
+        // Attach the invoice file (if any) to the new invoice
+        let fileNote = "";
+
+        const fileInput =
+            document.getElementById("purchpending-file");
+
+        if (fileInput && fileInput.files[0]) {
+
+            const data = await response.json();
+
+            const uploadError =
+                await uploadPurchaseInvoiceFile(
+                    data.id, fileInput.files[0]);
+
+            fileNote = uploadError
+                ? ` The file could NOT be attached (${uploadError}) - ` +
+                  `open the invoice in Invoices to attach it.`
+                : " File attached.";
+        }
+
         await showPurchasePending();
+
+        if (fileNote) {
+
+            const note = document.getElementById("purchpending-message");
+
+            if (note) {
+                note.textContent = "Invoice saved." + fileNote;
+            }
+        }
     }
     catch (error) {
 
