@@ -54,11 +54,22 @@
 
         </div>
 
-        <div class="status">
+        <div class="header-right">
 
-            <span class="status-dot"></span>
+            <div class="status">
 
-            System Online
+                <span class="status-dot"></span>
+
+                System Online
+
+            </div>
+
+            <!-- Editor / Admin only (hidden for Viewer by the role rules) -->
+            <button type="button" class="header-shutdown"
+                    title="Save data and stop the server for every user"
+                    onclick="exitApplication()">
+                &#9211; Shut down server
+            </button>
 
         </div>
 
@@ -301,10 +312,10 @@
         </button>
 
 
-        <!-- EXIT -->
+        <!-- LOG OUT (the server keeps running for the other users) -->
 
-        <button class="menu-card menu-card-exit"
-                onclick="exitApplication()">
+        <button class="menu-card"
+                onclick="logoutUser()">
 
             <div class="icon">
                 🚪
@@ -313,11 +324,11 @@
             <div>
 
                 <h2>
-                    Exit
+                    Log out
                 </h2>
 
                 <p>
-                    Save data and shut down the system.
+                    Save data and leave the system. The server keeps running.
                 </p>
 
             </div>
