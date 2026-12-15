@@ -69,6 +69,29 @@ body {
 }
 
 
+.header-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+.header-shutdown {
+    padding: 5px 14px;
+    border: 1px solid rgba(252, 165, 165, 0.7);
+    border-radius: 6px;
+    background: transparent;
+    color: #fecaca;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+    .header-shutdown:hover {
+        background: rgba(239, 68, 68, 0.25);
+        color: #fff;
+    }
+
+
 .status-dot {
     width: 11px;
     height: 11px;
@@ -199,6 +222,21 @@ body {
         color: #6b7280;
         font-size: 16px;
         margin-top: 15px;
+    }
+
+.exit-message .exit-login-button {
+    margin-top: 22px;
+    padding: 10px 36px;
+    font-size: 16px;
+    border: none;
+    border-radius: 8px;
+    background: #172233;
+    color: #fff;
+    cursor: pointer;
+}
+
+    .exit-message .exit-login-button:hover {
+        background: #26364d;
     }
 
 

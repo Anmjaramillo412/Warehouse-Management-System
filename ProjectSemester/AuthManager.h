@@ -725,12 +725,6 @@ public:
                 return 0;
             }
 
-            // Safe shutdown (saves first) is open to every role.
-            if (path == "/api/data/exit")
-            {
-                return 0;
-            }
-
             message = "Viewer accounts are read-only.";
 
             return 403;

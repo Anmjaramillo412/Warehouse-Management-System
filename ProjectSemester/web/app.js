@@ -9714,9 +9714,10 @@ function closeModule() {
 async function exitApplication() {
 
     const confirmed = await showConfirmDialog(
-        "This will save all data and shut down the Warehouse " +
-        "Management System server. You will need to start it again " +
-        "(from Visual Studio) to keep working. Continue?"
+        "This will save all data and shut down the server for ALL " +
+        "connected users. It must be started again (from Visual " +
+        "Studio) before anyone can work. To just leave, use Log out " +
+        "instead. Continue?"
     );
 
     if (!confirmed) {
@@ -19124,7 +19125,31 @@ function onLoggedIn() {
 }
 
 
+// Log out: Editor / Admin save the data first (a Viewer cannot change
+// anything, so there is nothing to save); the server keeps running
+// for the other users. The page is replaced by a waiting screen with
+// a "Log in" button.
+
 async function logoutUser() {
+
+    let saved = false;
+
+    if (currentUser && currentUser.role !== "viewer") {
+
+        try {
+
+            const response = await nativeFetch(
+                "/api/data/save",
+                { method: "POST" }
+            );
+
+            saved = response.ok;
+        }
+        catch (error) {
+
+            console.error(error);
+        }
+    }
 
     try {
 
@@ -19138,7 +19163,35 @@ async function logoutUser() {
         console.error(error);
     }
 
-    showLoginScreen("You have been logged out.", true);
+    const logo = document.getElementById("logo-light");
+    const logoHtml = logo
+        ? `<img class="exit-logo" alt="4Tex" src="${logo.src}">`
+        : "";
+
+    document.body.innerHTML = `
+        <div class="exit-message">
+
+            ${logoHtml}
+
+            <h1>
+                WMS-Tex
+            </h1>
+
+            <h2 class="exit-subtitle">
+                Warehouse Management System of 4Tex GmbH
+            </h2>
+
+            <p>
+                ${saved ? "Data saved. " : ""}You have been logged out.
+            </p>
+
+            <button type="button" class="exit-login-button"
+                onclick="location.reload()">
+                Log in
+            </button>
+
+        </div>
+    `;
 }
 
 
@@ -19215,10 +19268,6 @@ function updateUserBar() {
         <button type="button" onclick="showChangePasswordDialog()">
             Password
         </button>
-
-        <button type="button" onclick="logoutUser()">
-            Log out
-        </button>
     `;
 }
 
@@ -19233,7 +19282,7 @@ const EDIT_ACTION_PATTERN = new RegExp(
         "remove\\w*", "save\\w*", "submit\\w*", "confirm\\w*",
         "register\\w*", "quick\\w*", "cancel\\w*", "closeOrderGroup",
         "toggleEdit\\w*", "sell\\w*", "transfer\\w*", "goods\\w*",
-        "resetNumbering", "loadData",
+        "resetNumbering", "loadData", "exitApplication",
         "loadMaterialFor\\w*", "loadProductForModify",
         "loadSupplierForModify",
         "showCreate\\w*", "showModify\\w*", "showDelete\\w*",
