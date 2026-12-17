@@ -3505,6 +3505,33 @@ void WebServer::run()
                             body["comment"].s();
                     }
 
+                    // Optional date the goods really arrived
+                    // (YYYY-MM-DD, not in the future)
+                    string receiptDate = "";
+
+                    if (body.has("receiptDate"))
+                    {
+                        receiptDate =
+                            body["receiptDate"].s();
+                    }
+
+                    if (!receiptDate.empty())
+                    {
+                        if (!QuotationManager::isValidDate(receiptDate))
+                        {
+                            return crow::response(
+                                400,
+                                "Invalid receipt date. Expected format YYYY-MM-DD.");
+                        }
+
+                        if (receiptDate > formatISODate(time(nullptr)))
+                        {
+                            return crow::response(
+                                400,
+                                "The receipt date cannot be in the future.");
+                        }
+                    }
+
                     // ------------------------------------------------
                     // Validate
                     // ------------------------------------------------
@@ -3573,7 +3600,9 @@ void WebServer::run()
                             warehouseID,
                             material,
                             quantity,
-                            comment);
+                            comment,
+                            "",
+                            receiptDate);
 
 
                     if (!success)

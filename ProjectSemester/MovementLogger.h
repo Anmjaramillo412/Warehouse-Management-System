@@ -93,6 +93,10 @@ public:
     // Stock movement of a material (qtyIn or qtyOut, the other 0)
     // or a product row (materialID empty, productID set).
     // balance < 0 means "not applicable".
+    // date (YYYY-MM-DD, optional): the day the movement really
+    // happened when it is not today (e.g. goods that arrived earlier);
+    // the row then carries that day with the time of entry and the
+    // details say when it was entered.
     void logStock(
         const string& type,
         int warehouseID,
@@ -105,7 +109,8 @@ public:
         const string& comment = "",
         const string& productID = "",
         const string& productName = "",
-        const string& details = "");
+        const string& details = "",
+        const string& date = "");
 
     // Enable / disable data save/load events
     void setLogDataOperations(

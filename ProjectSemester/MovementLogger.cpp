@@ -351,7 +351,8 @@ void MovementLogger::logStock(
     const string& comment,
     const string& productID,
     const string& productName,
-    const string& details)
+    const string& details,
+    const string& date)
 {
     LedgerRow row;
 
@@ -379,6 +380,21 @@ void MovementLogger::logStock(
     row.details = details;
 
     row.comment = comment;
+
+    // Back-dated movement: keep the real day, record when it was entered
+    if (!date.empty())
+    {
+        const string now = getCurrentTimestamp();
+
+        if (date != now.substr(0, 10))
+        {
+            row.timestamp = date + now.substr(10);
+
+            row.details =
+                (details.empty() ? "" : details + " | ") +
+                "Entered on " + now;
+        }
+    }
 
     appendRow(row);
 }
