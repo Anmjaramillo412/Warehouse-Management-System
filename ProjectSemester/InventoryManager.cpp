@@ -56,7 +56,8 @@ void InventoryManager::ledgerStock(
     double qtyIn,
     double qtyOut,
     const string& reference,
-    const string& comment)
+    const string& comment,
+    const string& date)
 {
     if (movementLogger == nullptr)
     {
@@ -104,7 +105,11 @@ void InventoryManager::ledgerStock(
         qtyOut,
         balance,
         reference,
-        comment);
+        comment,
+        "",
+        "",
+        "",
+        date);
 }
 
 
@@ -143,7 +148,8 @@ bool InventoryManager::goodsReceipt(
     Material* material,
     double quantity,
     const string& comment,
-    const string& reference)
+    const string& reference,
+    const string& date)
 {
     if (warehouseManager == nullptr)
     {
@@ -197,7 +203,8 @@ bool InventoryManager::goodsReceipt(
         quantity,
         0.0,
         reference,
-        comment);
+        comment,
+        date);
 
     return true;
 }

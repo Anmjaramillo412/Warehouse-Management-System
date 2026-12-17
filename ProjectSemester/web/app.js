@@ -6226,6 +6226,22 @@ function showGoodsReceipt() {
             <select id="receipt-warehouse-id"></select>
 
 
+            <label>
+                Receipt Date
+            </label>
+
+            <input
+                type="date"
+                id="receipt-date"
+                value="${inventoryCountToday()}"
+                max="${inventoryCountToday()}">
+
+            <small>
+                The day the goods really arrived (today by default).
+                It is the date recorded in the movement log.
+            </small>
+
+
             <div class="multi-line-items">
 
                 <div class="multi-line-header">
@@ -6335,12 +6351,24 @@ async function goodsReceipt() {
     message.textContent =
         "Processing...";
 
+    const receiptDate =
+        document.getElementById("receipt-date").value;
+
+    if (!receiptDate) {
+
+        message.textContent =
+            "Please enter the receipt date.";
+
+        return;
+    }
+
     const results =
         await submitGoodsLines(
             "/api/inventory/receipt",
             warehouseID,
             comment,
-            lines
+            lines,
+            { receiptDate: receiptDate }
         );
 
     reportGoodsLinesResult(
@@ -6358,6 +6386,10 @@ async function goodsReceipt() {
         document.getElementById(
             "receipt-comment"
         ).value = "";
+
+        document.getElementById(
+            "receipt-date"
+        ).value = inventoryCountToday();
 
         initGoodsLines("receipt");
     }
@@ -6715,7 +6747,7 @@ function collectGoodsLines(type, message) {
     return lines;
 }
 
-async function submitGoodsLines(endpoint, warehouseID, comment, lines) {
+async function submitGoodsLines(endpoint, warehouseID, comment, lines, extra) {
 
     const results = [];
 
@@ -6735,6 +6767,10 @@ async function submitGoodsLines(endpoint, warehouseID, comment, lines) {
             comment:
                 comment
         };
+
+        if (extra) {
+            Object.assign(payload, extra);
+        }
 
         try {
 

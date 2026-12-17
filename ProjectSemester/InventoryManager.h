@@ -43,7 +43,8 @@ private:
         double qtyIn,
         double qtyOut,
         const string& reference,
-        const string& comment);
+        const string& comment,
+        const string& date = "");
 
 public:
 
@@ -82,12 +83,14 @@ public:
 
     // Goods Receipt
     // reference: e.g. the Procurement Order ID, for the movement ledger
+    // date (YYYY-MM-DD, optional): day the goods really arrived
     bool goodsReceipt(
         int warehouseID,
         Material* material,
         double quantity,
         const string& comment = "",
-        const string& reference = "");
+        const string& reference = "",
+        const string& date = "");
 
     // Goods Issue
     // type / reference: how the movement shows in the movement ledger
