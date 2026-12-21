@@ -7148,6 +7148,117 @@ async function displayInventory() {
         }
 
 
+        // Products' BOMs + safety stock: the Quantity of a material is
+        // green when it is enough to build the safety stock (units) of
+        // every product that uses it in that warehouse, red when not
+        let safetyInfo = null;
+
+        try {
+
+            const productsResponse =
+                await fetch("/api/products");
+
+            if (productsResponse.ok) {
+                safetyInfo = await productsResponse.json();
+            }
+        }
+        catch (error) {
+
+            console.error(error);
+        }
+
+        const safetyUnits =
+            safetyInfo ? Number(safetyInfo.safetyStockUnits) || 0 : 0;
+
+        // Most demanding product for a material in a warehouse
+        const safetyNeed = (materialID, warehouseID) => {
+
+            if (!safetyInfo || safetyUnits <= 0) {
+                return null;
+            }
+
+            let need = null;
+
+            for (const product of (safetyInfo.products || [])) {
+
+                const mainID = Number(product.mainWarehouseID) || 0;
+
+                if (mainID !== 0 && mainID !== Number(warehouseID)) {
+                    continue;
+                }
+
+                for (const line of (product.bom || [])) {
+
+                    if (line.materialID !== materialID ||
+                        line.sparePart ||
+                        !(Number(line.quantity) > 0)) {
+                        continue;
+                    }
+
+                    const productUnits =
+                        Number(product.safetyStockUnits) || safetyUnits;
+
+                    const required =
+                        Number(line.quantity) * productUnits;
+
+                    if (!need || required > need.required) {
+                        need = { required: required, product: product.id, units: productUnits, list: need ? need.list : [] };
+                    }
+
+                    if (!need.list) {
+                        need.list = [];
+                    }
+
+                    need.list.push({ product: product.id, units: productUnits, required: required });
+                }
+            }
+
+            return need;
+        };
+
+
+        // Every product built with a material (in a warehouse) and the
+        // safety stock that product needs of it
+        const productsUsing = (materialID, warehouseID) => {
+
+            const entries = [];
+
+            if (!safetyInfo) {
+                return entries;
+            }
+
+            for (const product of (safetyInfo.products || [])) {
+
+                const mainID = Number(product.mainWarehouseID) || 0;
+
+                if (mainID !== 0 && mainID !== Number(warehouseID)) {
+                    continue;
+                }
+
+                for (const line of (product.bom || [])) {
+
+                    if (line.materialID !== materialID ||
+                        !(Number(line.quantity) > 0)) {
+                        continue;
+                    }
+
+                    const units =
+                        Number(product.safetyStockUnits) || safetyUnits;
+
+                    entries.push({
+                        product: product.id,
+                        name: product.name || product.id,
+                        sparePart: !!line.sparePart,
+                        units: units,
+                        required: Number(line.quantity) * units
+                    });
+                }
+            }
+
+            return entries;
+        };
+
+
         let html = `
             <div class="inventory-search-row">
                 <input type="text" class="product-cost-search"
@@ -7155,6 +7266,14 @@ async function displayInventory() {
                     oninput="filterInventoryRows(this)">
                 <small class="inventory-search-count"></small>
             </div>
+            ${safetyUnits > 0 ? `
+            <p class="inventory-safety-note">
+                <strong style="color: #15803d;">Green</strong>: the stock covers the
+                safety stock of every product that uses this material
+                (set per product; default ${safetyUnits} units).
+                <strong style="color: #b91c1c;">Red</strong>: the stock is not enough.
+                Materials that are not used by any product have no color.
+            </p>` : ""}
             <div class="warehouse-toggle-all">
                 <button class="button-muted" onclick="setAllWarehousesCollapsed(true)">
                     Collapse all
@@ -7234,7 +7353,7 @@ async function displayInventory() {
                                 </th>
 
                                 <th>
-                                    UoM
+                                    Products (Safety Stock)
                                 </th>
 
                             </tr>
@@ -7280,13 +7399,44 @@ async function displayInventory() {
                             </td>
 
                             <td>
-                                ${item.quantity}
+                                ${(() => {
+
+                                    const need =
+                                        safetyNeed(item.materialID, warehouse.id);
+
+                                    const uom =
+                                        escapeHtml(item.uom || "");
+
+                                    if (!need) {
+                                        return `${item.quantity} ${uom}`;
+                                    }
+
+                                    const enough =
+                                        Number(item.quantity) + 1e-9 >= need.required;
+
+                                    return `<strong style="color: ${enough ? "#15803d" : "#b91c1c"};"
+                                        title="Safety stock: ${need.units} units of ${escapeHtml(need.product)} need ${Math.round(need.required * 1000) / 1000} ${uom}">${item.quantity} ${uom}</strong>`;
+                                })()}
                             </td>
 
                             <td>
-                                ${escapeHtml(
-                                    item.uom
-                                )}
+                                ${(() => {
+
+                                    const uom =
+                                        escapeHtml(item.uom || "");
+
+                                    const entries =
+                                        productsUsing(item.materialID, warehouse.id);
+
+                                    if (entries.length === 0) {
+                                        return "";
+                                    }
+
+                                    return entries.map(entry => entry.sparePart
+                                        ? `<div class="inventory-product-line" title="${escapeHtml(entry.product)}">${escapeHtml(entry.name)} <small>spare part - no safety stock</small></div>`
+                                        : `<div class="inventory-product-line" title="${escapeHtml(entry.product)}">${escapeHtml(entry.name)} <small>Safety stock: ${Math.round(entry.required * 1000) / 1000} ${uom} (${entry.units} un)</small></div>`
+                                    ).join("");
+                                })()}
                             </td>
 
                         </tr>
@@ -7710,6 +7860,26 @@ function showCreateProduct() {
                 Product.
             </small>
 
+            <label>
+                Safety Stock (units)
+            </label>
+
+            <input
+                type="number"
+                min="0"
+                step="1"
+                id="product-safety-stock"
+                value=""
+                placeholder="Default"
+            >
+
+            <small>
+                Optional. Units of this Product the stock should be
+                able to build. Leave empty or 0 to use the default from
+                Product Settings.
+            </small>
+
+
 
             <h3>
                 Bill of Materials
@@ -7777,6 +7947,12 @@ function bomItemRowHtml(prefix) {
                 placeholder="Quantity"
             >
 
+            <label class="bom-spare-label"
+                title="Counted in the product cost, but not issued from stock on Confirm Production or Sell">
+                <input type="checkbox" class="bom-spare">
+                Spare part
+            </label>
+
             <button
                 type="button"
                 onclick="document.getElementById('${prefix}-row').remove()">
@@ -7842,6 +8018,13 @@ async function createProduct() {
                 "product-main-warehouse"
             ).value
         ) || 0;
+
+    const safetyStockUnits =
+        Math.floor(Number(
+            document.getElementById(
+                "product-safety-stock"
+            ).value
+        )) || 0;
 
 
     const message =
@@ -7947,13 +8130,19 @@ async function createProduct() {
         }
 
 
+        const spareBox =
+            row.querySelector(".bom-spare");
+
         bom.push({
 
             materialID:
                 materialID,
 
             quantity:
-                quantity
+                quantity,
+
+            sparePart:
+                !!(spareBox && spareBox.checked)
 
         });
     }
@@ -7972,6 +8161,8 @@ async function createProduct() {
         description: description,
 
         mainWarehouseID: mainWarehouseID,
+
+        safetyStockUnits: safetyStockUnits,
 
         bom: bom
 
@@ -8085,7 +8276,7 @@ function showModifyProduct(statusMessage) {
 
 let modifyBomItemCounter = 0;
 
-function modifyBomItemRowHtml(prefix, quantity) {
+function modifyBomItemRowHtml(prefix, quantity, sparePart) {
 
     return `
         <div class="bom-row modify-bom-row" id="${prefix}-row">
@@ -8100,6 +8291,12 @@ function modifyBomItemRowHtml(prefix, quantity) {
                 placeholder="Quantity"
                 value="${quantity || ""}"
             >
+
+            <label class="bom-spare-label"
+                title="Counted in the product cost, but not issued from stock on Confirm Production or Sell">
+                <input type="checkbox" class="modify-bom-spare" ${sparePart ? "checked" : ""}>
+                Spare part
+            </label>
 
             <button
                 type="button"
@@ -8135,7 +8332,7 @@ function filterModifyBomRows() {
     });
 }
 
-function addModifyBOMItemRow(materialID, quantity) {
+function addModifyBOMItemRow(materialID, quantity, sparePart) {
 
     // A new component must be visible: clear the search first
     const filterBox = document.getElementById("modify-bom-filter");
@@ -8162,7 +8359,7 @@ function addModifyBOMItemRow(materialID, quantity) {
         document.createElement("div");
 
     wrapper.innerHTML =
-        modifyBomItemRowHtml(prefix, quantity).trim();
+        modifyBomItemRowHtml(prefix, quantity, sparePart).trim();
 
     container.appendChild(
         wrapper.firstElementChild
@@ -8271,6 +8468,26 @@ async function loadProductForModify() {
                 Warehouse.
             </small>
 
+            <label>
+                Safety Stock (units)
+            </label>
+
+            <input
+                type="number"
+                min="0"
+                step="1"
+                id="modify-product-safety-stock"
+                value="${data.ownSafetyStockUnits > 0 ? data.ownSafetyStockUnits : ""}"
+                placeholder="Default"
+            >
+
+            <small>
+                Optional. Units of this Product the stock should be
+                able to build. Leave empty or 0 to use the default from
+                Product Settings.
+            </small>
+
+
             <h3>
                 Bill of Materials
             </h3>
@@ -8316,7 +8533,8 @@ async function loadProductForModify() {
 
             addModifyBOMItemRow(
                 item.materialID,
-                item.quantity);
+                item.quantity,
+                !!item.sparePart);
         }
 
         populateWarehouseSelect(
@@ -8362,6 +8580,13 @@ async function modifyProductSubmit() {
                 "modify-product-main-warehouse"
             ).value
         ) || 0;
+
+    const safetyStockUnits =
+        Math.floor(Number(
+            document.getElementById(
+                "modify-product-safety-stock"
+            ).value
+        )) || 0;
 
     const message =
         document.getElementById(
@@ -8432,9 +8657,13 @@ async function modifyProductSubmit() {
             return;
         }
 
+        const spareBox =
+            row.querySelector(".modify-bom-spare");
+
         bom.push({
             materialID: materialID,
-            quantity: quantity
+            quantity: quantity,
+            sparePart: !!(spareBox && spareBox.checked)
         });
     }
 
@@ -8443,6 +8672,7 @@ async function modifyProductSubmit() {
         name: name,
         description: description,
         mainWarehouseID: mainWarehouseID,
+        safetyStockUnits: safetyStockUnits,
         bom: bom
     };
 
@@ -8664,7 +8894,7 @@ async function showDisplayProducts() {
 
                                 <th>
                                     Stock by Warehouse
-                                    (Safety Stock: ${safetyStockUnits} un)
+                                    (Safety Stock: ${Number(product.safetyStockUnits) || safetyStockUnits} un${product.customSafetyStock ? ", custom" : ""})
                                 </th>
 
                             </tr>
@@ -8711,19 +8941,29 @@ async function showDisplayProducts() {
                                             ? "#15803d"
                                             : "#b91c1c";
 
+                                    // How many products this stock alone covers
+                                    // (not for a spare part: never issued from stock)
+                                    const perUnit = Number(item.quantity) || 0;
+
+                                    const buildable =
+                                        (perUnit > 0 && !item.sparePart)
+                                            ? Math.floor(Number(stock.quantity) / perUnit + 1e-9)
+                                            : null;
+
                                     return `
                                         <div style="white-space: nowrap;">
                                             ${escapeHtml(stock.warehouseName)}:
                                             <strong style="color: ${color};">
                                                 ${stock.quantity}${item.uom ? " " + escapeHtml(item.uom) : ""}
                                             </strong>
+                                            ${buildable !== null ? `<small class="stock-buildable" title="Products that can be built with this stock of the material">&rarr; ${buildable} product${buildable === 1 ? "" : "s"}</small>` : ""}
                                         </div>
                                     `;
                                 }).join(""));
 
                     html += `
 
-                        <tr class="${isInternal ? "product-bom-internal" : ""}">
+                        <tr class="${isInternal ? "product-bom-internal" : ""}${item.sparePart ? " product-bom-spare" : ""}">
 
                             <td>
                                 <img
@@ -8859,11 +9099,12 @@ async function showProductSettings() {
             </h2>
 
             <label>
-                Safety Stock (units)
+                Default Safety Stock (units)
             </label>
 
             <small>
-                In Display Products, each BOM material's stock at a
+                Used for every Product that has no Safety Stock of its
+                own (set in Create / Modify Product). In Display Products, each BOM material's stock at a
                 Warehouse is shown in green when it is enough to build
                 this many units of the Product there, and in red
                 otherwise. Whenever we talk about "Safety Stock" in
@@ -10113,28 +10354,63 @@ async function createProjectionSubmit() {
         manufactureQuantity: Number(quantity)
     };
 
+    const postProjection = () => fetch(
+        "/api/projections/create",
+        {
+            method: "POST",
+
+            headers: {
+                "Content-Type":
+                    "application/json"
+            },
+
+            body:
+                JSON.stringify(payload)
+        }
+    );
+
 
     try {
 
-        const response =
-            await fetch(
-                "/api/projections/create",
-                {
-                    method: "POST",
+        let response =
+            await postProjection();
 
-                    headers: {
-                        "Content-Type":
-                            "application/json"
-                    },
-
-                    body:
-                        JSON.stringify(payload)
-                }
-            );
-
-        const responseData =
+        let responseData =
             await response.json()
                 .catch(() => null);
+
+        // Enough stock for every material: ask whether to register
+        // the Projection anyway (it keeps its material needs counted
+        // for the total quantities to buy).
+        if (!response.ok &&
+            responseData &&
+            responseData.noShortage) {
+
+            if (await showConfirmDialog(
+                "There is enough stock for all materials - " +
+                "nothing to order right now. Do you want to " +
+                "register this Projection anyway? Its material " +
+                "needs will still count towards the total " +
+                "quantities to purchase.")) {
+
+                payload.registerAnyway = true;
+
+                response =
+                    await postProjection();
+
+                responseData =
+                    await response.json()
+                        .catch(() => null);
+            }
+            else {
+
+                message.textContent =
+                    "Enough stock for all materials - " +
+                    "Projection not registered.";
+
+                return;
+            }
+        }
 
         if (response.ok &&
             responseData &&

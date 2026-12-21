@@ -619,6 +619,9 @@ bool DataManager::save(
         productsSheet.cell("D1")
             .value("Main Warehouse ID");
 
+        productsSheet.cell("E1")
+            .value("Safety Stock");
+
 
         int productRow = 2;
 
@@ -645,6 +648,14 @@ bool DataManager::save(
                 "D" + to_string(productRow))
                 .value(product->getMainWarehouseID());
 
+            // Own Safety Stock; blank = use the default
+            if (product->getSafetyStockUnits() > 0)
+            {
+                productsSheet.cell(
+                    "E" + to_string(productRow))
+                    .value(product->getSafetyStockUnits());
+            }
+
             productRow++;
         }
 
@@ -667,6 +678,9 @@ bool DataManager::save(
         bomSheet.cell("C1")
             .value("Quantity");
 
+        bomSheet.cell("D1")
+            .value("Spare Part");
+
 
         int bomRow = 2;
 
@@ -687,6 +701,15 @@ bool DataManager::save(
                 bomSheet.cell(
                     "C" + to_string(bomRow))
                     .value(roundQty(item.quantity));
+
+                // "Yes" for a spare part (cost only, never issued
+                // from stock); empty for a normal BOM line
+                if (item.sparePart)
+                {
+                    bomSheet.cell(
+                        "D" + to_string(bomRow))
+                        .value("Yes");
+                }
 
                 bomRow++;
             }
@@ -1356,6 +1379,20 @@ bool DataManager::load(
                     description,
                     mainWarehouseID);
 
+                // Optional column E: own Safety Stock (blank/older
+                // files = use the default)
+                try
+                {
+                    if (row.length() > 4)
+                    {
+                        product.setSafetyStockUnits(
+                            row[4].value<int>());
+                    }
+                }
+                catch (...)
+                {
+                }
+
 
                 if (!productManager.createProduct(
                     product))
@@ -1407,6 +1444,22 @@ bool DataManager::load(
                     roundQty(row[2].value<double>());
 
 
+                // "Spare Part" (column D) is a newer column - an
+                // older file has no such cell
+                bool sparePart = false;
+
+                if (row.length() > 3)
+                {
+                    string spareValue =
+                        row[3].value<string>();
+
+                    sparePart =
+                        (spareValue == "Yes" ||
+                         spareValue == "yes" ||
+                         spareValue == "YES");
+                }
+
+
                 Product* product =
                     productManager.findProduct(
                         productID);
@@ -1446,7 +1499,8 @@ bool DataManager::load(
 
                 if (!product->addBOMItem(
                     materialID,
-                    quantity))
+                    quantity,
+                    sparePart))
                 {
                     cout << endl;
 

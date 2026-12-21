@@ -94,6 +94,19 @@ void Product::setDescription(
 }
 
 
+int Product::getSafetyStockUnits() const
+{
+    return safetyStockUnits;
+}
+
+
+void Product::setSafetyStockUnits(
+    int units)
+{
+    safetyStockUnits = units > 0 ? units : 0;
+}
+
+
 void Product::setMainWarehouseID(
     int id)
 {
@@ -107,7 +120,8 @@ void Product::setMainWarehouseID(
 
 bool Product::addBOMItem(
     const string& materialID,
-    double quantity)
+    double quantity,
+    bool sparePart)
 {
     if (materialID.empty())
     {
@@ -134,6 +148,9 @@ bool Product::addBOMItem(
         existing->quantity =
             roundQty(existing->quantity + quantity);
 
+        existing->sparePart =
+            existing->sparePart || sparePart;
+
         return true;
     }
 
@@ -143,6 +160,8 @@ bool Product::addBOMItem(
     item.materialID = materialID;
 
     item.quantity = quantity;
+
+    item.sparePart = sparePart;
 
 
     bom.push_back(item);
