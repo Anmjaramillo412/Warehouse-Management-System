@@ -380,7 +380,8 @@ Projection* ProjectionManager::createProjection(
     const string& deadline,
     int manufactureQuantity,
     const string& creationDate,
-    string& errorMessage)
+    string& errorMessage,
+    bool allowNoShortage)
 {
     errorMessage = "";
 
@@ -500,9 +501,11 @@ Projection* ProjectionManager::createProjection(
         }
     }
 
-    if (projection->getItems().empty())
+    if (projection->getItems().empty() && !allowNoShortage)
     {
-        // Enough stock for everything - nothing worth recording.
+        // Enough stock for everything - only recorded when the user
+        // explicitly confirms it (allowNoShortage). It then reserves
+        // its BOM need against later Projections like any other.
         errorMessage =
             "Nothing to order: enough stock for all materials.";
 
@@ -605,6 +608,13 @@ bool ProjectionManager::completeProjection(
 
     for (const auto& bomItem : product->getBOM())
     {
+        // Spare part: counted in the Product's cost, but never
+        // issued from stock when a production is confirmed.
+        if (bomItem.sparePart)
+        {
+            continue;
+        }
+
         // Internal Supplier material: self-made in-house, never stocked
         // - skipped, exactly as createProjection() and sellProduct()
         // do. Requiring stock of it made a Projection that needed no
@@ -659,6 +669,13 @@ bool ProjectionManager::completeProjection(
 
     for (const auto& bomItem : product->getBOM())
     {
+        // Spare part: counted in the Product's cost, but never
+        // issued from stock when a production is confirmed.
+        if (bomItem.sparePart)
+        {
+            continue;
+        }
+
         // Internal Supplier material: self-made in-house, never stocked
         // - skipped, exactly as createProjection() and sellProduct()
         // do. Requiring stock of it made a Projection that needed no

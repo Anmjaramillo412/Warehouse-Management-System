@@ -17,6 +17,12 @@ struct BOMItem
     string materialID;
 
     double quantity;
+
+    // Spare part: the material still counts in the Product's cost,
+    // but it is NOT issued from Warehouse stock when the Product is
+    // sold or a production is confirmed (it is bought / organised in
+    // some other way, e.g. sent to a supplier).
+    bool sparePart = false;
 };
 
 
@@ -46,6 +52,10 @@ private:
     // for a product that already exists.
     int mainWarehouseID;
 
+    // Own Safety Stock (units) for this product. 0 = none set, the
+    // global default from Product Settings is used instead.
+    int safetyStockUnits = 0;
+
 public:
 
     // Constructor
@@ -69,6 +79,8 @@ public:
 
     int getMainWarehouseID() const;
 
+    int getSafetyStockUnits() const;
+
     // Setters
     void setID(const string& id);
 
@@ -78,10 +90,13 @@ public:
 
     void setMainWarehouseID(int id);
 
+    void setSafetyStockUnits(int units);
+
     // BOM operations
     bool addBOMItem(
         const string& materialID,
-        double quantity);
+        double quantity,
+        bool sparePart = false);
 
     bool removeBOMItem(
         const string& materialID);

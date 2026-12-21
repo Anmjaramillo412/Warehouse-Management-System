@@ -978,6 +978,34 @@ footer {
     }
 
 
+/* Spare part (BOM line counted in the cost but never issued from
+   stock): a small tag after the material name. Drawn with ::after so
+   the text does not end up in the column filter values. */
+.product-bom-spare td:nth-child(3)::after {
+    content: "Spare part";
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 11px;
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+
+.stock-buildable {
+    margin-left: 6px;
+    color: #6b7280;
+}
+
+.inventory-safety-note {
+    margin: 4px 0 12px;
+    font-size: 13px;
+    color: #6b7280;
+}
+
+
 .empty-message {
     margin-top: 30px;
     padding: 20px;
@@ -2530,6 +2558,23 @@ tr.supplier-collapsed { display: none !important; }
         flex: none;
         width: 120px;
     }
+
+    .bom-row .bom-spare-label {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0;
+        font-size: 13px;
+        font-weight: normal;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+        .bom-row .bom-spare-label input {
+            width: auto;
+            margin: 0;
+        }
 
     .bom-row .uom-hint {
         margin-left: 0;

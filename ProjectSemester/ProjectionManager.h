@@ -144,7 +144,8 @@ public:
         const string& deadline,
         int manufactureQuantity,
         const string& creationDate,
-        string& errorMessage);
+        string& errorMessage,
+        bool allowNoShortage = false);
 
     // Records one order-placement attempt against a Projection item
     // (see Projection::registerOrderAttempt()) and saves immediately.

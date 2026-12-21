@@ -594,6 +594,13 @@ bool InventoryManager::sellProduct(
 
     for (const BOMItem& item : bom)
     {
+        // Spare part: counted in the Product's cost, but never issued
+        // from stock by a sale (and no stock needed for it here)
+        if (item.sparePart)
+        {
+            continue;
+        }
+
         if (materialManager != nullptr)
         {
             Material* bomMaterial =
@@ -650,6 +657,13 @@ bool InventoryManager::sellProduct(
 
     for (const BOMItem& item : bom)
     {
+        // Spare part: counted in the Product's cost, but never issued
+        // from stock by a sale (and no stock needed for it here)
+        if (item.sparePart)
+        {
+            continue;
+        }
+
         if (materialManager != nullptr)
         {
             Material* bomMaterial =

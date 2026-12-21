@@ -4524,6 +4524,18 @@ void WebServer::run()
                         body.has("mainWarehouseID") ?
                         body["mainWarehouseID"].i() : 0;
 
+                    // Optional own Safety Stock (0 = use default)
+                    int ownSafetyStock =
+                        body.has("safetyStockUnits") ?
+                        body["safetyStockUnits"].i() : 0;
+
+                    if (ownSafetyStock < 0)
+                    {
+                        return crow::response(
+                            400,
+                            "Safety Stock cannot be negative.");
+                    }
+
 
                     // ------------------------------------------------
                     // Validate Product ID
@@ -4564,6 +4576,8 @@ void WebServer::run()
                         name,
                         description,
                         mainWarehouseID);
+
+                    product.setSafetyStockUnits(ownSafetyStock);
 
 
                     // ------------------------------------------------
@@ -4613,9 +4627,14 @@ void WebServer::run()
                             }
 
 
+                            bool sparePart =
+                                item.has("sparePart") &&
+                                item["sparePart"].b();
+
                             if (!product.addBOMItem(
                                 materialID,
-                                quantity))
+                                quantity,
+                                sparePart))
                             {
                                 return crow::response(
                                     400,
@@ -4717,6 +4736,12 @@ void WebServer::run()
                 response["mainWarehouseID"] =
                     product->getMainWarehouseID();
 
+                response["ownSafetyStockUnits"] =
+                    product->getSafetyStockUnits();
+
+                response["defaultSafetyStockUnits"] =
+                    productManager.getSafetyStockUnits();
+
                 crow::json::wvalue::list bomList;
 
                 for (const auto& bomItem :
@@ -4729,6 +4754,9 @@ void WebServer::run()
 
                     bom["quantity"] =
                         bomItem.quantity;
+
+                    bom["sparePart"] =
+                        bomItem.sparePart;
 
                     bomList.push_back(
                         std::move(bom));
@@ -4799,6 +4827,18 @@ void WebServer::run()
                         body.has("mainWarehouseID") ?
                         body["mainWarehouseID"].i() :
                         existingProduct->getMainWarehouseID();
+
+                    int ownSafetyStock =
+                        body.has("safetyStockUnits") ?
+                        body["safetyStockUnits"].i() :
+                        existingProduct->getSafetyStockUnits();
+
+                    if (ownSafetyStock < 0)
+                    {
+                        return crow::response(
+                            400,
+                            "Safety Stock cannot be negative.");
+                    }
 
                     if (mainWarehouseID != 0 &&
                         warehouseSystem->getWarehouseManager()
@@ -4875,6 +4915,9 @@ void WebServer::run()
 
                             bomItem.materialID = materialID;
                             bomItem.quantity = roundQty(quantity);
+                            bomItem.sparePart =
+                                item.has("sparePart") &&
+                                item["sparePart"].b();
 
                             bom.push_back(bomItem);
                         }
@@ -4891,6 +4934,17 @@ void WebServer::run()
                         return crow::response(
                             400,
                             "Could not modify Product.");
+                    }
+
+                    {
+                        Product* modified =
+                            productManager.findProduct(id);
+
+                        if (modified != nullptr)
+                        {
+                            modified->setSafetyStockUnits(
+                                ownSafetyStock);
+                        }
                     }
 
 
@@ -4966,6 +5020,18 @@ void WebServer::run()
                     item["mainWarehouseID"] =
                         mainWarehouseID;
 
+                    // Effective Safety Stock: own value, else default
+                    const int effectiveSafetyStock =
+                        product->getSafetyStockUnits() > 0 ?
+                        product->getSafetyStockUnits() :
+                        productManager.getSafetyStockUnits();
+
+                    item["safetyStockUnits"] =
+                        effectiveSafetyStock;
+
+                    item["customSafetyStock"] =
+                        product->getSafetyStockUnits() > 0;
+
                     // Looked up here once per product rather than
                     // making the frontend match IDs against the
                     // separate /api/warehouses list.
@@ -5017,6 +5083,9 @@ void WebServer::run()
 
                         bom["quantity"] =
                             bomItem.quantity;
+
+                        bom["sparePart"] =
+                            bomItem.sparePart;
 
                         bom["uom"] =
                             (material != nullptr) ?
@@ -5078,7 +5147,7 @@ void WebServer::run()
 
                             stockItem["sufficientForSafetyStock"] =
                                 !qtyLess(quantity, bomItem.quantity *
-                                    productManager.getSafetyStockUnits());
+                                    effectiveSafetyStock);
 
 
                             warehouseStockList.push_back(
@@ -6732,11 +6801,28 @@ void WebServer::run()
                             deadline,
                             manufactureQuantity,
                             string(dateBuffer),
-                            errorMessage);
+                            errorMessage,
+                            body.has("registerAnyway") &&
+                                body["registerAnyway"].b());
 
 
                     if (projection == nullptr)
                     {
+                        // Enough stock: tell the UI so it can ask
+                        // whether to register the Projection anyway.
+                        if (errorMessage.rfind("Nothing to order", 0) == 0)
+                        {
+                            crow::json::wvalue noShortage;
+
+                            noShortage["success"] = false;
+                            noShortage["noShortage"] = true;
+                            noShortage["message"] = errorMessage;
+
+                            crow::response r(400, noShortage.dump());
+                            r.set_header("Content-Type", "application/json");
+                            return r;
+                        }
+
                         return crow::response(
                             400,
                             errorMessage);
